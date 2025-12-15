@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AskMyNotes</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.0.2/dist/tesseract.min.js"></script>
+</head>
+<body>
+
+<header class="header">
+    <h1>AskMyNotes</h1>
+    <a href="signup.html" class="signup-btn"><button>Sign Up</button></a>
+</header>
+
+<main class="intro">
+    <p id="p1">A platform to revise your notes</p>
+    <p id="p2">Upload your notes the way you want</p>
+</main>
+
+<section class="upload-section">
+    <div class="upload-option">
+        <label>Upload JPG / PNG</label>
+        <input type="file" id="upload-jpg" accept=".jpg,.jpeg,.png">
+    </div>
+
+    <div class="upload-option">
+        <label>Upload PDF</label>
+        <input type="file" id="upload-pdf" accept=".pdf">
+    </div>
+
+    <div class="upload-option">
+        <label>Copy-Paste Notes</label>
+        <textarea id="paste-notes" placeholder="Paste your notes here..."></textarea>
+    </div>
+</section>
+
+<section id="output-section">
+    <h2>Generated Questions & Summary</h2>
+    <pre id="output-text"></pre>
+</section>
+
+<footer>
+    &copy; 2025 AskMyNotes. All Rights Reserved.
+</footer>
+
+<script>
+document.querySelectorAll(".upload-option").forEach(box => {
+    box.addEventListener("click", e => {
+        if (e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") {
+            const input = box.querySelector("input[type='file']");
+            if (input) input.click();
+        }
+    });
+});
+
+document.getElementById("upload-pdf").addEventListener("change", async function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async function() {
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(this.result) }).promise;
+        let text = "";
+
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+            text += content.items.map(item => item.str).join(" ") + "\n";
+        }
+
+        document.getElementById("paste-notes").value = text.slice(0, 12000);
+        alert("PDF text extracted successfully");
+    };
+
+    reader.readAsArrayBuffer(file);
+});
+
+document.getElementById("upload-jpg").addEventListener("change", async function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    alert("Extracting text from image...");
+    const result = await Tesseract.recognize(file, "eng");
+    document.getElementById("paste-notes").value = result.data.text.slice(0, 12000);
+    alert("Image text extracted successfully");
+});
+
+async function generateQuestions() {
+    const notes = document.getElementById("paste-notes").value.trim();
+    if (!notes) {
+        alert("Please add notes first");
+        return;
+    }
+
+    const API_KEY = "YOUR_GEMINI_API_KEY_HERE";
+
+    const body = {
+        contents: [
+            {
+                parts: [
+                    {
+                        text: `You are an exam question generator.
+
+From the notes below, generate:
+- 5 MCQs with answers
+- 5 short questions
+- 5 long questions
+- A concise summary
+
+Notes:
+${notes}`
+                    }
+                ]
+            }
+        ]
+    };
+
+    try {
+        const res = await fetch(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + API_KEY,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            }
+        );
+
+        const data = await res.json();
+        const output = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+        if (!output) {
+            alert("Gemini returned no output");
+            console.log(data);
+            return;
+        }
+
+        document.getElementById("output-text").innerText = output;
+    } catch (err) {
+        alert("Error while generating questions");
+        console.error(err);
+    }
+}
+
+const btn = document.createElement("button");
+btn.innerText = "Generate Questions";
+btn.style.margin = "20px auto";
+btn.style.display = "block";
+btn.onclick = generateQuestions;
+document.querySelector(".upload-section").appendChild(btn);
+</script>
+
+</body>
+</html>
